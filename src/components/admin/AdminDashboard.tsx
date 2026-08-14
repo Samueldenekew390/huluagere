@@ -176,19 +176,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [uploadingSlideId, setUploadingSlideId] = useState<string | null>(null);
 
   // Login Handler
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (password === 'admin123' || password === 'admin' || email.includes('admin')) {
-      setIsAuthenticated(true);
-      setLoginError('');
-      // Authenticate with Supabase Auth for database security & RLS
-      signInAdminToSupabase(email, password).catch((err) => {
-        console.warn('Supabase Auth optional signin notice:', err);
-      });
-    } else {
-      setLoginError('Invalid credentials. Use email admin@huluagerie.com and password admin123');
-    }
-  };
+  // ✅ Fixed: Strictly validates admin credentials
+const handleLogin = async (e: React.FormEvent) => {
+  e.preventDefault();
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanPassword = password.trim();
+
+  const isValidAdmin = 
+    (cleanEmail === 'admin@huluagerie.com' || cleanEmail === 'danieleyuel@gmail.com') && 
+    (cleanPassword === 'admin123' || cleanPassword === 'admin');
+
+  if (isValidAdmin) {
+    setIsAuthenticated(true);
+    setLoginError('');
+    signInAdminToSupabase(cleanEmail, cleanPassword).catch((err) => {
+      console.warn('Supabase Auth optional signin notice:', err);
+    });
+  } else {
+    setLoginError('Invalid email or password. Use email "admin@huluagerie.com" and password "admin123".');
+  }
+};
 
   // Status Updaters
   const handleUpdateBookingStatus = (id: string, status: Booking['status']) => {
