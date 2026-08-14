@@ -206,7 +206,41 @@ const handleLogin = async (e: React.FormEvent) => {
       setSelectedBooking({ ...selectedBooking, status });
     }
   };
+// Service Request Delete Handler
+const handleConfirmDeleteRequest = async () => {
+  if (!requestToDelete) return;
 
+  setIsDeletingRequest(true);
+  setRequestDeleteSuccessMsg('');
+  setRequestDeleteErrorMsg('');
+
+  const targetId = requestToDelete.id;
+
+  try {
+    // 1. Delete from Supabase Database
+    const result = await deleteServiceRequestFromSupabase(targetId);
+
+    if (result.success) {
+      // 2. Remove record from state & localStorage
+      const updated = requests.filter((r) => r.id !== targetId);
+      onUpdateRequests(updated);
+      saveServiceRequests(updated);
+
+      if (selectedRequest && selectedRequest.id === targetId) {
+        setSelectedRequest(null);
+      }
+
+      setRequestDeleteSuccessMsg('Service request deleted successfully.');
+      setRequestToDelete(null);
+    } else {
+      setRequestDeleteErrorMsg(result.error ? `Unable to delete: ${result.error}` : 'Unable to delete request.');
+    }
+  } catch (err: any) {
+    setRequestDeleteErrorMsg(err?.message || 'Unable to delete service request.');
+  } finally {
+    setIsDeletingRequest(false);
+  }
+};
   const handleUpdateRequestStatus = (id: string, status: ServiceRequest['status']) => {
     const updated = requests.map((r) => (r.id === id ? { ...r, status } : r));
     onUpdateRequests(updated);
@@ -791,7 +825,18 @@ const handleLogin = async (e: React.FormEvent) => {
                       <p><strong>Service:</strong> {r.service}</p>
                       <p><strong>Language Pair:</strong> {r.sourceLang} → {r.targetLang}</p>
                     </div>
-
+                    <button
+  type="button"
+  onClick={() => {
+    setRequestToDelete(r);
+    setRequestDeleteSuccessMsg('');
+    setRequestDeleteErrorMsg('');
+  }}
+  className="px-3.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center gap-1.5 transition-colors"
+>
+  <Trash2 size={14} className="text-red-600" />
+  <span>Delete</span>
+</button>
                     {r.description && (
                       <p className="text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                         {r.description}
