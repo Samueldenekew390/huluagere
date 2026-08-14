@@ -1,15 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Logo } from '../Logo';
 import { 
-  HeroSlide, 
   Booking, 
   ServiceRequest, 
   HomePost, 
+  HeroSlide, 
   TeamMember, 
   FAQItem, 
   SiteSettings, 
-  Language, 
-  PageView 
+  Language,
+  LocalizedContent
 } from '../../types';
 import { 
   saveHeroSlides, 
@@ -18,8 +17,7 @@ import {
   saveHomePosts, 
   saveTeam, 
   saveFAQs, 
-  saveSiteSettings,
-  uploadImageFile 
+  saveSiteSettings 
 } from '../../services/storage';
 import { 
   getConsultationBookingsFromSupabase, 
@@ -31,31 +29,26 @@ import {
 import { SupabaseImageUploader } from './SupabaseImageUploader';
 import { SupabaseStorageGallery } from './SupabaseStorageGallery';
 import { 
-  LayoutDashboard, 
+  Lock, 
   Calendar, 
   FileText, 
-  Images, 
-  Newspaper, 
+  Image as ImageIcon, 
   Users, 
   HelpCircle, 
   Settings, 
-  LogOut, 
-  Lock, 
-  Search, 
   Plus, 
   Trash2, 
-  CheckCircle, 
-  X, 
+  Edit3, 
   Eye, 
-  Upload, 
-  ExternalLink,
-  ShieldCheck,
-  Database
+  LogOut, 
+  X, 
+  Search,
+  CheckCircle,
+  Database,
+  CloudRain
 } from 'lucide-react';
 
 interface AdminDashboardProps {
-  currentLang: Language;
-  onPageChange: (page: PageView) => void;
   slides: HeroSlide[];
   onUpdateSlides: (slides: HeroSlide[]) => void;
   bookings: Booking[];
@@ -70,11 +63,11 @@ interface AdminDashboardProps {
   onUpdateFaqs: (faqs: FAQItem[]) => void;
   settings: SiteSettings;
   onUpdateSettings: (settings: SiteSettings) => void;
+  onClose: () => void;
+  currentLang: Language;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
-  currentLang,
-  onPageChange,
   slides,
   onUpdateSlides,
   bookings,
@@ -89,15 +82,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateFaqs,
   settings,
   onUpdateSettings,
+  onClose,
 }) => {
-  // Auth state
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  // Auth State
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [email, setEmail] = useState('admin@huluagerie.com');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
-  // Tab State
-  const [activeTab, setActiveTab] = useState<'overview' | 'bookings' | 'requests' | 'slides' | 'storage' | 'posts' | 'team' | 'faqs' | 'settings'>('overview');
+  // Active Tab State
+  const [activeTab, setActiveTab] = useState<
+    'bookings' | 'requests' | 'slides' | 'posts' | 'team' | 'faqs' | 'settings' | 'storage'
+  >('bookings');
 
   // Search & Filter State
   const [bookingFilterStatus, setBookingFilterStatus] = useState<string>('all');
@@ -168,11 +164,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const targetId = bookingToDelete.id;
 
     try {
-      // Delete from Supabase Database
+      // 1. Delete from Supabase Database
       const result = await deleteConsultationBookingFromSupabase(targetId);
 
       if (result.success) {
-        // Remove record from admin state and local storage immediately
+        // 2. Remove record from admin state and local storage
         const updated = bookings.filter((b) => b.id !== targetId);
         onUpdateBookings(updated);
         saveBookings(updated);
@@ -264,63 +260,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  // Status Updaters
+  // Status updates for Bookings
   const handleUpdateBookingStatus = (id: string, status: Booking['status']) => {
     const updated = bookings.map((b) => (b.id === id ? { ...b, status } : b));
     onUpdateBookings(updated);
     saveBookings(updated);
-    if (selectedBooking && selectedBooking.id === id) {
-      setSelectedBooking({ ...selectedBooking, status });
-    }
   };
 
+  // Status updates for Service Requests
   const handleUpdateRequestStatus = (id: string, status: ServiceRequest['status']) => {
     const updated = requests.map((r) => (r.id === id ? { ...r, status } : r));
     onUpdateRequests(updated);
     saveServiceRequests(updated);
-    if (selectedRequest && selectedRequest.id === id) {
-      setSelectedRequest({ ...selectedRequest, status });
-    }
   };
 
-  // Hero Slide Updater
-  const handleSlideChange = (id: string, field: string, value: any) => {
-    const updated = slides.map((s) => {
-      if (s.id === id) {
-        if (field === 'title' || field === 'subtitle' || field === 'buttonText') {
-          return {
-            ...s,
-            [field]: { ...s[field], [currentLang]: value, en: value },
-          };
-        }
-        return { ...s, [field]: value };
-      }
-      return s;
-    });
-    onUpdateSlides(updated);
-    saveHeroSlides(updated);
-  };
-
-  // Slide Image Upload Handler
-  const handleSlideImageUpload = async (id: string, file: File) => {
-    setUploadingSlideId(id);
-    const imageUrl = await uploadImageFile(file);
-    handleSlideChange(id, 'image', imageUrl);
-    setUploadingSlideId(null);
-  };
-
-  // Create Post Handler
-  const handleCreatePost = (e: React.FormEvent) => {
+  // Add Home Post
+  const handleAddPost = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPostTitle.trim() || !newPostContent.trim()) return;
+    if (!newPostTitle || !newPostContent) return;
 
     const newPost: HomePost = {
-      id: 'post-' + Date.now(),
+      id: Date.now().toString(),
       title: { en: newPostTitle, am: newPostTitle, om: newPostTitle, ti: newPostTitle, ar: newPostTitle },
       content: { en: newPostContent, am: newPostContent, om: newPostContent, ti: newPostContent, ar: newPostContent },
-      category: newPostCategory,
       publishDate: new Date().toISOString().split('T')[0],
-      isPublished: true,
+      category: newPostCategory,
+      isPublished: true
     };
 
     const updated = [newPost, ...posts];
@@ -330,72 +295,129 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setNewPostContent('');
   };
 
+  // Delete Home Post
   const handleDeletePost = (id: string) => {
     const updated = posts.filter((p) => p.id !== id);
     onUpdatePosts(updated);
     saveHomePosts(updated);
   };
 
+  // Slide Image Direct URL Update
+  const handleUpdateSlideImage = (id: string, newUrl: string) => {
+    const updated = slides.map((s) => (s.id === id ? { ...s, imageUrl: newUrl } : s));
+    onUpdateSlides(updated);
+    saveHeroSlides(updated);
+  };
+
+  // Toggle Slide Active
+  const handleToggleSlide = (id: string) => {
+    const updated = slides.map((s) => (s.id === id ? { ...s, active: !s.active } : s));
+    onUpdateSlides(updated);
+    saveHeroSlides(updated);
+  };
+
+  // Toggle Post Published
+  const handleTogglePostPublished = (id: string) => {
+    const updated = posts.map((p) => (p.id === id ? { ...p, isPublished: !p.isPublished } : p));
+    onUpdatePosts(updated);
+    saveHomePosts(updated);
+  };
+
+  // Toggle FAQ Published
+  const handleToggleFaqPublished = (id: string) => {
+    const updated = faqs.map((f) => (f.id === id ? { ...f, isPublished: !f.isPublished } : f));
+    onUpdateFaqs(updated);
+    saveFAQs(updated);
+  };
+
+  // Delete FAQ
+  const handleDeleteFaq = (id: string) => {
+    const updated = faqs.filter((f) => f.id !== id);
+    onUpdateFaqs(updated);
+    saveFAQs(updated);
+  };
+
+  // Toggle Team Member Active
+  const handleToggleTeamActive = (id: string) => {
+    const updated = team.map((m) => (m.id === id ? { ...m, active: !m.active } : m));
+    onUpdateTeam(updated);
+    saveTeam(updated);
+  };
+
+  // Save Settings Form
+  const handleSaveSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveSiteSettings(settings);
+    alert('Site Settings successfully updated!');
+  };
+
+  // If Not Authenticated, render Login Screen
   if (!isAuthenticated) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-slate-900 py-12 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-md w-full bg-white rounded-3xl p-8 shadow-2xl border border-slate-700 space-y-6 animate-scaleIn">
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border border-slate-200 text-slate-800 space-y-6">
           <div className="text-center space-y-2">
-            <Logo size="lg" variant="dark" className="justify-center" />
-            <h2 className="text-xl font-serif font-bold text-[#0B1F3A]">
-              Huluagerie Admin Portal
+            <div className="w-16 h-16 bg-amber-100 rounded-2xl flex items-center justify-center mx-auto text-amber-600">
+              <Lock size={32} />
+            </div>
+            <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
+              Staff & Admin Portal
             </h2>
-            <p className="text-xs text-slate-500 font-light">
-              Enter your credentials to manage consultations, hero slides, and publications.
+            <p className="text-xs text-slate-500">
+              Huluagerie Law & Multilingual Translation Center
             </p>
           </div>
 
           {loginError && (
-            <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-700 text-center">
+            <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 font-semibold">
               {loginError}
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleLogin} className="space-y-4 text-xs font-semibold">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Admin Email
-              </label>
+              <label className="block text-slate-600 mb-1">Admin Email</label>
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                placeholder="admin@huluagerie.com"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Password
-              </label>
+              <label className="block text-slate-600 mb-1">Password</label>
               <input
                 type="password"
                 required
-                placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                placeholder="Enter password..."
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
+              <p className="text-[10px] text-slate-400 mt-1 font-normal">
+                Default password: <code className="bg-slate-100 px-1 py-0.5 rounded text-slate-600">admin123</code>
+              </p>
             </div>
 
-            <button
-              type="submit"
-              className="w-full py-3.5 rounded-xl bg-[#0B1F3A] hover:bg-slate-800 text-amber-300 font-bold text-sm shadow-xl flex items-center justify-center gap-2 transition-all"
-            >
-              <Lock size={16} />
-              <span>Access Admin Dashboard</span>
-            </button>
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors font-bold"
+              >
+                Exit
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2.5 rounded-xl bg-[#0B1F3A] hover:bg-[#16335a] text-amber-300 font-bold transition-colors shadow-lg"
+              >
+                Log In
+              </button>
+            </div>
           </form>
-
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-500 text-center">
-            Demo Credentials: <strong>admin@huluagerie.com</strong> / <strong>admin123</strong>
-          </div>
         </div>
       </div>
     );
@@ -404,7 +426,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Filter Bookings
   const filteredBookings = bookings.filter((b) => {
     const matchesStatus = bookingFilterStatus === 'all' || b.status.toLowerCase() === bookingFilterStatus.toLowerCase();
-    const matchesSearch = b.clientName.toLowerCase().includes(bookingSearch.toLowerCase()) || b.phone.includes(bookingSearch) || b.service.toLowerCase().includes(bookingSearch.toLowerCase());
+    const matchesSearch = 
+      b.fullName.toLowerCase().includes(bookingSearch.toLowerCase()) || 
+      b.phone.includes(bookingSearch) || 
+      b.email.toLowerCase().includes(bookingSearch.toLowerCase()) || 
+      b.serviceRequired.toLowerCase().includes(bookingSearch.toLowerCase());
     return matchesStatus && matchesSearch;
   });
 
@@ -424,255 +450,164 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col lg:flex-row w-full max-w-full overflow-x-hidden">
       {/* Sidebar Navigation */}
-      <aside className="w-full lg:w-64 bg-[#0B1F3A] text-slate-300 shrink-0 p-4 sm:p-6 flex flex-col justify-between border-r border-slate-800">
-        <div className="space-y-6">
-          <Logo size="md" variant="light" />
-
-          <div className="text-[10px] uppercase font-mono tracking-widest text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded border border-amber-500/30">
-            Admin Workspace
+      <aside className="w-full lg:w-64 bg-[#0B1F3A] text-white flex flex-col justify-between shrink-0">
+        <div>
+          {/* Brand Header */}
+          <div className="p-6 border-b border-white/10 flex items-center justify-between">
+            <div>
+              <h1 className="font-serif font-extrabold text-lg text-amber-300">
+                Huluagerie Law
+              </h1>
+              <p className="text-[10px] text-slate-400">Admin & Content Control</p>
+            </div>
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 lg:hidden"
+            >
+              <X size={18} />
+            </button>
           </div>
 
-          <nav className="space-y-1.5 text-xs font-semibold">
-            <button
-              onClick={() => setActiveTab('overview')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl transition-colors ${
-                activeTab === 'overview' ? 'bg-amber-500 text-[#0B1F3A] font-bold' : 'hover:bg-slate-800 text-slate-200'
-              }`}
-            >
-              <LayoutDashboard size={16} />
-              <span>Dashboard Overview</span>
-            </button>
-
+          {/* Navigation Links */}
+          <nav className="p-4 space-y-1.5 text-xs font-semibold">
             <button
               onClick={() => setActiveTab('bookings')}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors ${
-                activeTab === 'bookings' ? 'bg-amber-500 text-[#0B1F3A] font-bold' : 'hover:bg-slate-800 text-slate-200'
+              className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl transition-colors ${
+                activeTab === 'bookings'
+                  ? 'bg-amber-500 text-[#0B1F3A] font-bold shadow-md'
+                  : 'text-slate-300 hover:bg-white/10'
               }`}
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-3">
                 <Calendar size={16} />
                 <span>Bookings</span>
               </div>
-              {bookings.filter(b => b.status === 'New').length > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold">
-                  {bookings.filter(b => b.status === 'New').length}
-                </span>
-              )}
+              <span className="px-2 py-0.5 rounded-full text-[10px] bg-white/20">
+                {bookings.length}
+              </span>
             </button>
 
             <button
               onClick={() => setActiveTab('requests')}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors ${
-                activeTab === 'requests' ? 'bg-amber-500 text-[#0B1F3A] font-bold' : 'hover:bg-slate-800 text-slate-200'
+              className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl transition-colors ${
+                activeTab === 'requests'
+                  ? 'bg-amber-500 text-[#0B1F3A] font-bold shadow-md'
+                  : 'text-slate-300 hover:bg-white/10'
               }`}
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-3">
                 <FileText size={16} />
                 <span>Service Requests</span>
               </div>
-              {requests.filter(r => r.status === 'New').length > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-500 text-[#0B1F3A] text-[10px] font-bold">
-                  {requests.filter(r => r.status === 'New').length}
-                </span>
-              )}
+              <span className="px-2 py-0.5 rounded-full text-[10px] bg-white/20">
+                {requests.length}
+              </span>
             </button>
 
             <button
               onClick={() => setActiveTab('slides')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl transition-colors ${
-                activeTab === 'slides' ? 'bg-amber-500 text-[#0B1F3A] font-bold' : 'hover:bg-slate-800 text-slate-200'
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-colors ${
+                activeTab === 'slides'
+                  ? 'bg-amber-500 text-[#0B1F3A] font-bold shadow-md'
+                  : 'text-slate-300 hover:bg-white/10'
               }`}
             >
-              <Images size={16} />
-              <span>5 Hero Slides</span>
+              <ImageIcon size={16} />
+              <span>Hero Slides</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('posts')}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-colors ${
+                activeTab === 'posts'
+                  ? 'bg-amber-500 text-[#0B1F3A] font-bold shadow-md'
+                  : 'text-slate-300 hover:bg-white/10'
+              }`}
+            >
+              <Edit3 size={16} />
+              <span>Announcements</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('team')}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-colors ${
+                activeTab === 'team'
+                  ? 'bg-amber-500 text-[#0B1F3A] font-bold shadow-md'
+                  : 'text-slate-300 hover:bg-white/10'
+              }`}
+            >
+              <Users size={16} />
+              <span>Advocate Team</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('faqs')}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-colors ${
+                activeTab === 'faqs'
+                  ? 'bg-amber-500 text-[#0B1F3A] font-bold shadow-md'
+                  : 'text-slate-300 hover:bg-white/10'
+              }`}
+            >
+              <HelpCircle size={16} />
+              <span>FAQs</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('settings')}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-colors ${
+                activeTab === 'settings'
+                  ? 'bg-amber-500 text-[#0B1F3A] font-bold shadow-md'
+                  : 'text-slate-300 hover:bg-white/10'
+              }`}
+            >
+              <Settings size={16} />
+              <span>Site Contacts & SEO</span>
             </button>
 
             <button
               onClick={() => setActiveTab('storage')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl transition-colors ${
-                activeTab === 'storage' ? 'bg-amber-500 text-[#0B1F3A] font-bold' : 'hover:bg-slate-800 text-slate-200'
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-colors ${
+                activeTab === 'storage'
+                  ? 'bg-amber-500 text-[#0B1F3A] font-bold shadow-md'
+                  : 'text-slate-300 hover:bg-white/10'
               }`}
             >
               <Database size={16} />
               <span>Supabase Storage</span>
             </button>
-
-            <button
-              onClick={() => setActiveTab('posts')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl transition-colors ${
-                activeTab === 'posts' ? 'bg-amber-500 text-[#0B1F3A] font-bold' : 'hover:bg-slate-800 text-slate-200'
-              }`}
-            >
-              <Newspaper size={16} />
-              <span>News & Documents</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('team')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl transition-colors ${
-                activeTab === 'team' ? 'bg-amber-500 text-[#0B1F3A] font-bold' : 'hover:bg-slate-800 text-slate-200'
-              }`}
-            >
-              <Users size={16} />
-              <span>Team Faculty</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('faqs')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl transition-colors ${
-                activeTab === 'faqs' ? 'bg-amber-500 text-[#0B1F3A] font-bold' : 'hover:bg-slate-800 text-slate-200'
-              }`}
-            >
-              <HelpCircle size={16} />
-              <span>FAQs Manager</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('settings')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl transition-colors ${
-                activeTab === 'settings' ? 'bg-amber-500 text-[#0B1F3A] font-bold' : 'hover:bg-slate-800 text-slate-200'
-              }`}
-            >
-              <Settings size={16} />
-              <span>Contact & Site Settings</span>
-            </button>
           </nav>
         </div>
 
-        <div className="pt-6 border-t border-slate-800 space-y-3">
-          <button
-            onClick={() => {
-              onPageChange('home');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="w-full text-left text-xs font-semibold text-amber-300 hover:underline flex items-center gap-1.5"
-          >
-            <ExternalLink size={14} />
-            <span>Return to Public Website</span>
-          </button>
-
+        {/* Footer Actions */}
+        <div className="p-4 border-t border-white/10 space-y-2">
           <button
             onClick={() => setIsAuthenticated(false)}
-            className="w-full py-2 rounded-xl bg-red-950/60 hover:bg-red-900/80 text-red-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-slate-300 hover:bg-red-500/20 hover:text-red-300 transition-colors text-xs font-semibold"
           >
-            <LogOut size={14} />
-            <span>Sign Out</span>
+            <LogOut size={16} />
+            <span>Log Out</span>
+          </button>
+          <button
+            onClick={onClose}
+            className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-[#0B1F3A] font-bold text-xs transition-colors shadow-md text-center"
+          >
+            Return to Website
           </button>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 p-4 sm:p-8 max-w-6xl mx-auto space-y-8 w-full min-w-0">
-        {/* OVERVIEW TAB */}
-        {activeTab === 'overview' && (
-          <div className="space-y-8 animate-fadeIn">
-            <div>
-              <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
-                Huluagerie Admin Dashboard
-              </h2>
-              <p className="text-xs text-slate-500 font-light">
-                Overview of appointments, client service requests, hero banners, and published legal bulletins.
-              </p>
-            </div>
-
-            {/* Metrics Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-500 uppercase">
-                  <span>New Bookings</span>
-                  <Calendar size={18} className="text-amber-500" />
-                </div>
-                <div className="text-3xl font-serif font-extrabold text-[#0B1F3A]">
-                  {bookings.filter((b) => b.status === 'New').length}
-                </div>
-                <div className="text-[11px] text-slate-400">Total Bookings: {bookings.length}</div>
-              </div>
-
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-500 uppercase">
-                  <span>Pending Requests</span>
-                  <FileText size={18} className="text-blue-500" />
-                </div>
-                <div className="text-3xl font-serif font-extrabold text-[#0B1F3A]">
-                  {requests.filter((r) => r.status === 'New').length}
-                </div>
-                <div className="text-[11px] text-slate-400">Total Requests: {requests.length}</div>
-              </div>
-
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-500 uppercase">
-                  <span>Active Hero Slides</span>
-                  <Images size={18} className="text-emerald-500" />
-                </div>
-                <div className="text-3xl font-serif font-extrabold text-[#0B1F3A]">
-                  {slides.filter((s) => s.active).length} / 5
-                </div>
-                <div className="text-[11px] text-slate-400">Editable in Slides Tab</div>
-              </div>
-
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-500 uppercase">
-                  <span>Published Bulletins</span>
-                  <Newspaper size={18} className="text-purple-500" />
-                </div>
-                <div className="text-3xl font-serif font-extrabold text-[#0B1F3A]">
-                  {posts.filter((p) => p.isPublished).length}
-                </div>
-                <div className="text-[11px] text-slate-400">Total Posts: {posts.length}</div>
-              </div>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
-              <h3 className="text-lg font-serif font-bold text-[#0B1F3A]">
-                Recent Client Appointments
-              </h3>
-
-              {bookings.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500 italic bg-slate-50 rounded-xl">
-                  No bookings received yet. Test the booking system on the public homepage!
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {bookings.slice(0, 5).map((b) => (
-                    <div key={b.id} className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-                      <div>
-                        <span className="font-bold text-[#0B1F3A]">{b.clientName}</span> ({b.phone})
-                        <div className="text-slate-500">{b.service} - {b.preferredDate} @ {b.preferredTime} ({b.consultationType})</div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2.5 py-0.5 rounded-full font-bold uppercase text-[10px] ${
-                          b.status === 'New' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
-                        }`}>
-                          {b.status}
-                        </span>
-
-                        <button
-                          onClick={() => setSelectedBooking(b)}
-                          className="p-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800"
-                        >
-                          <Eye size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
+      <main className="flex-1 p-4 lg:p-8 overflow-y-auto max-h-screen">
         {/* BOOKINGS TAB */}
         {activeTab === 'bookings' && (
           <div className="space-y-6 animate-fadeIn">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
-                  Client Bookings Management
+                  Consultation Bookings
                 </h2>
                 <p className="text-xs text-slate-500 font-light">
-                  View, manage, and delete consultation appointments.
+                  Appointments booked through the website and synced with Supabase Database.
                 </p>
               </div>
 
@@ -682,7 +617,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
-                    placeholder="Search name/phone/email..."
+                    placeholder="Search name/phone..."
                     value={bookingSearch}
                     onChange={(e) => setBookingSearch(e.target.value)}
                     className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white"
@@ -695,7 +630,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
                 >
                   <option value="all">All Statuses</option>
-                  <option value="new">New</option>
+                  <option value="new">New / Pending</option>
                   <option value="contacted">Contacted</option>
                   <option value="confirmed">Confirmed</option>
                   <option value="completed">Completed</option>
@@ -737,90 +672,101 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             )}
 
-            {/* Bookings Cards/Table */}
             {filteredBookings.length === 0 ? (
               <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-500 italic">
                 No matching bookings found.
               </div>
             ) : (
-              <div className="space-y-4">
-                {filteredBookings.map((b) => (
-                  <div key={b.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs">
-                    <div className="space-y-1.5 flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-base text-[#0B1F3A] break-all">{b.clientName}</span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium text-[11px] border border-slate-200">
-                          {b.consultationType}
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-slate-50 text-slate-500 font-mono text-[10px] border border-slate-200">
-                          ID: {b.id.length > 18 ? b.id.substring(0, 12) + '...' : b.id}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-slate-600">
-                        <p><strong>Email:</strong> <a href={`mailto:${b.email}`} className="text-blue-600 hover:underline break-all">{b.email}</a></p>
-                        <p><strong>Phone:</strong> <a href={`tel:${b.phone}`} className="text-blue-600 hover:underline">{b.phone}</a></p>
-                        <p><strong>Service Requested:</strong> {b.service}</p>
-                        <p><strong>Preferred Date & Time:</strong> {b.preferredDate} at {b.preferredTime}</p>
-                        {b.createdAt && (
-                          <p className="text-slate-400 text-[11px] sm:col-span-2">
-                            <strong>Created Date:</strong> {new Date(b.createdAt).toLocaleString()}
-                          </p>
-                        )}
-                      </div>
-
-                      {b.description && (
-                        <div className="text-slate-600 italic bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px]">
-                          <strong>Description:</strong> "{b.description}"
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedBooking(b)}
-                        className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 transition-colors"
-                        title="View Full Detail"
-                      >
-                        <Eye size={14} />
-                        <span className="hidden sm:inline">View</span>
-                      </button>
-
-                      <select
-                        value={b.status}
-                        onChange={(e) => handleUpdateBookingStatus(b.id, e.target.value as Booking['status'])}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                          b.status === 'New' ? 'bg-amber-100 border-amber-300 text-amber-800' :
-                          b.status === 'Confirmed' ? 'bg-blue-100 border-blue-300 text-blue-800' :
-                          b.status === 'Completed' ? 'bg-emerald-100 border-emerald-300 text-emerald-800' :
-                          'bg-slate-100 border-slate-300 text-slate-700'
-                        }`}
-                      >
-                        <option value="New">New</option>
-                        <option value="Contacted">Contacted</option>
-                        <option value="Confirmed">Confirmed</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Cancelled">Cancelled</option>
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBookingToDelete(b);
-                          setBookingDeleteSuccessMsg('');
-                          setBookingDeleteErrorMsg('');
-                        }}
-                        disabled={isDeletingBooking && bookingToDelete?.id === b.id}
-                        className="px-3.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50"
-                        title="Delete consultation booking"
-                      >
-                        <Trash2 size={14} className="text-red-600" />
-                        <span>Delete</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                      <tr>
+                        <th className="p-3.5">Client</th>
+                        <th className="p-3.5">Contact</th>
+                        <th className="p-3.5">Service Requested</th>
+                        <th className="p-3.5">Date & Time</th>
+                        <th className="p-3.5">Type</th>
+                        <th className="p-3.5">Status</th>
+                        <th className="p-3.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredBookings.map((b) => (
+                        <tr key={b.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="p-3.5 font-bold text-[#0B1F3A]">
+                            <div>{b.fullName}</div>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {b.id.length > 18 ? b.id.substring(0, 10) + '...' : b.id}
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-slate-600">
+                            <div>{b.phone}</div>
+                            <div className="text-[11px] text-slate-400">{b.email}</div>
+                          </td>
+                          <td className="p-3.5 font-semibold text-slate-700">
+                            {b.serviceRequired}
+                          </td>
+                          <td className="p-3.5 text-slate-600">
+                            <div className="font-semibold">{b.preferredDate}</div>
+                            <div className="text-[11px] text-slate-400">{b.preferredTime}</div>
+                          </td>
+                          <td className="p-3.5">
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                              {b.consultationType}
+                            </span>
+                          </td>
+                          <td className="p-3.5">
+                            <select
+                              value={b.status}
+                              onChange={(e) => handleUpdateBookingStatus(b.id, e.target.value as Booking['status'])}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                                b.status === 'New' || b.status === 'pending'
+                                  ? 'bg-amber-100 border-amber-300 text-amber-800'
+                                  : b.status === 'Contacted'
+                                  ? 'bg-blue-100 border-blue-300 text-blue-800'
+                                  : b.status === 'Confirmed'
+                                  ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                                  : b.status === 'Completed'
+                                  ? 'bg-purple-100 border-purple-300 text-purple-800'
+                                  : 'bg-red-100 border-red-300 text-red-800'
+                              }`}
+                            >
+                              <option value="New">New</option>
+                              <option value="Contacted">Contacted</option>
+                              <option value="Confirmed">Confirmed</option>
+                              <option value="Completed">Completed</option>
+                              <option value="Cancelled">Cancelled</option>
+                            </select>
+                          </td>
+                          <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedBooking(b)}
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                              title="View Details"
+                            >
+                              <Eye size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBookingToDelete(b);
+                                setBookingDeleteSuccessMsg('');
+                                setBookingDeleteErrorMsg('');
+                              }}
+                              disabled={isDeletingBooking && bookingToDelete?.id === b.id}
+                              className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors disabled:opacity-50"
+                              title="Delete Booking Record"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
@@ -988,7 +934,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     )}
 
                     {r.fileName && (
-                      <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200 flex items-center justify-between text-amber-900">
+                      <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 flex items-center justify-between text-amber-900">
                         <span className="font-bold">Attached Document: {r.fileName}</span>
                         {r.fileDataUrl && (
                           <a
@@ -1008,119 +954,71 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* 5 HERO SLIDES MANAGER TAB */}
+        {/* HERO SLIDES TAB */}
         {activeTab === 'slides' && (
           <div className="space-y-6 animate-fadeIn">
             <div>
               <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
-                5-Slide Hero Image & Content Manager
+                Hero Slideshow & Image Management
               </h2>
               <p className="text-xs text-slate-500 font-light">
-                Independently update images, titles, subtitles, and CTAs for each of the 5 hero slide slots using Supabase Storage or direct image URLs.
+                Configure background photos, headlines, and call-to-actions on the homepage slideshow.
               </p>
             </div>
 
-            <div className="space-y-6">
-              {slides.map((slide, idx) => (
-                <div key={slide.id} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <span className="font-serif font-bold text-lg text-[#0B1F3A]">
-                      Hero Slide #{idx + 1} ({slide.id})
-                    </span>
-
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={slide.active}
-                        onChange={(e) => handleSlideChange(slide.id, 'active', e.target.checked)}
-                        className="rounded text-amber-500 focus:ring-amber-500"
-                      />
-                      <span>Active on Homepage</span>
-                    </label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {slides.map((s, idx) => (
+                <div key={s.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sm text-[#0B1F3A]">Slide #{idx + 1}</span>
+                    <button
+                      onClick={() => handleToggleSlide(s.id)}
+                      className={`px-3 py-1 rounded-full text-[10px] font-bold ${
+                        s.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {s.active ? 'Active' : 'Disabled'}
+                    </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {/* Supabase Image Uploader */}
-                    <div>
-                      <SupabaseImageUploader
-                        currentImageUrl={slide.image}
-                        onImageUploaded={(url) => handleSlideChange(slide.id, 'image', url)}
-                        onImageDeleted={() => handleSlideChange(slide.id, 'image', '')}
-                        label={`Hero Slide #${idx + 1} Image`}
-                        aspectRatio="landscape"
-                      />
+                  <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
+                    <img
+                      src={s.imageUrl}
+                      alt={s.title.en}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
 
-                      <div className="mt-2">
-                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                          Direct Image URL Override
-                        </label>
-                        <input
-                          type="text"
-                          value={slide.image}
-                          onChange={(e) => handleSlideChange(slide.id, 'image', e.target.value)}
-                          placeholder="https://..."
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono"
-                        />
-                      </div>
-                    </div>
+                  {/* Supabase Image Uploader */}
+                  <div className="space-y-2 pt-2 border-t border-slate-100">
+                    <label className="block text-[11px] font-bold text-slate-700">
+                      Upload New Image to Supabase:
+                    </label>
+                    <SupabaseImageUploader
+                      folder="hero-slides"
+                      onUploadSuccess={(url) => {
+                        handleUpdateSlideImage(s.id, url);
+                        setUploadingSlideId(null);
+                      }}
+                      buttonLabel="Upload & Replace Image"
+                    />
+                  </div>
 
-                    {/* Titles and Subtitles Fields */}
-                    <div className="md:col-span-2 space-y-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                          Slide Title ({currentLang.toUpperCase()})
-                        </label>
-                        <input
-                          type="text"
-                          value={slide.title[currentLang] || slide.title['en']}
-                          onChange={(e) => handleSlideChange(slide.id, 'title', e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-serif font-bold text-[#0B1F3A]"
-                        />
-                      </div>
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-bold text-slate-700">
+                      Or Paste Image URL directly:
+                    </label>
+                    <input
+                      type="text"
+                      value={s.imageUrl}
+                      onChange={(e) => handleUpdateSlideImage(s.id, e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                    />
+                  </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                          Subtitle ({currentLang.toUpperCase()})
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={slide.subtitle[currentLang] || slide.subtitle['en']}
-                          onChange={(e) => handleSlideChange(slide.id, 'subtitle', e.target.value)}
-                          className="w-full p-3 rounded-xl border border-slate-300 text-xs text-slate-700"
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                            CTA Button Text
-                          </label>
-                          <input
-                            type="text"
-                            value={slide.buttonText[currentLang] || slide.buttonText['en']}
-                            onChange={(e) => handleSlideChange(slide.id, 'buttonText', e.target.value)}
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                            Button Link Page
-                          </label>
-                          <select
-                            value={slide.buttonLink}
-                            onChange={(e) => handleSlideChange(slide.id, 'buttonLink', e.target.value as PageView)}
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                          >
-                            <option value="book">Book Consultation</option>
-                            <option value="legal-services">Legal Services</option>
-                            <option value="business">Business Services</option>
-                            <option value="emigration">Emigration Docs</option>
-                            <option value="translation">Translation</option>
-                          </select>
-                        </div>
-                      </div>
-                    </div>
+                  <div className="space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <p className="font-bold text-slate-800">{s.title.en}</p>
+                    <p className="text-slate-500">{s.subtitle.en}</p>
                   </div>
                 </div>
               ))}
@@ -1128,108 +1026,221 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* SUPABASE STORAGE GALLERY TAB */}
-        {activeTab === 'storage' && <SupabaseStorageGallery />}
-
-        {/* NEWS & DOCUMENTS TAB */}
+        {/* POSTS TAB */}
         {activeTab === 'posts' && (
           <div className="space-y-6 animate-fadeIn">
             <div>
               <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
-                Homepage News & Documents Manager
+                Latest Announcements & News
               </h2>
               <p className="text-xs text-slate-500 font-light">
-                Publish announcements, legal notices, and downloadable public document guidelines.
+                Publish bulletins, notices, legal guidance notes, and court updates.
               </p>
             </div>
 
-            {/* Create Post Form */}
-            <form onSubmit={handleCreatePost} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
-              <h3 className="text-base font-serif font-bold text-[#0B1F3A] flex items-center gap-2">
-                <Plus size={18} className="text-amber-500" />
-                <span>Create New Homepage Bulletin Post</span>
+            {/* Create New Post Card */}
+            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+              <h3 className="font-serif font-bold text-base text-[#0B1F3A] flex items-center gap-2">
+                <Plus size={16} />
+                <span>Create New Announcement</span>
               </h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2 space-y-1">
-                  <label className="block text-xs font-bold text-slate-700 uppercase">
-                    Bulletin Title
-                  </label>
-                  <input
-                    type="text"
+              <form onSubmit={handleAddPost} className="space-y-4 text-xs font-semibold">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="md:col-span-2">
+                    <label className="block text-slate-600 mb-1">Title</label>
+                    <input
+                      type="text"
+                      required
+                      value={newPostTitle}
+                      onChange={(e) => setNewPostTitle(e.target.value)}
+                      placeholder="e.g., Ethiopian Diaspora Legal Documentation Notice..."
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-600 mb-1">Category</label>
+                    <select
+                      value={newPostCategory}
+                      onChange={(e) => setNewPostCategory(e.target.value as any)}
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white"
+                    >
+                      <option value="Announcement">Announcement</option>
+                      <option value="Legal Guide">Legal Guide</option>
+                      <option value="Notice">Notice</option>
+                      <option value="Document">Document</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 mb-1">Content / Summary</label>
+                  <textarea
+                    rows={3}
                     required
-                    placeholder="e.g. Guidance on Embassy Document Authentication"
-                    value={newPostTitle}
-                    onChange={(e) => setNewPostTitle(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-[#0B1F3A]"
+                    value={newPostContent}
+                    onChange={(e) => setNewPostContent(e.target.value)}
+                    placeholder="Write detailed summary..."
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-700 uppercase">
-                    Category
-                  </label>
-                  <select
-                    value={newPostCategory}
-                    onChange={(e) => setNewPostCategory(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-                  >
-                    <option value="Announcement">Announcement</option>
-                    <option value="Legal Guide">Legal Guide</option>
-                    <option value="Notice">Notice</option>
-                    <option value="Document">Document</option>
-                  </select>
-                </div>
-              </div>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#0B1F3A] hover:bg-[#16335a] text-amber-300 font-bold transition-colors shadow-md"
+                >
+                  Publish Announcement
+                </button>
+              </form>
+            </div>
 
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-slate-700 uppercase">
-                  Content
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Write post content..."
-                  value={newPostContent}
-                  onChange={(e) => setNewPostContent(e.target.value)}
-                  className="w-full p-3 rounded-xl border border-slate-300 text-xs text-slate-700"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0B1F3A] font-bold text-xs shadow"
-              >
-                Publish Bulletin
-              </button>
-            </form>
-
-            {/* List Existing Posts */}
-            <div className="space-y-3">
+            {/* Existing Posts */}
+            <div className="space-y-4">
               {posts.map((p) => (
-                <div key={p.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center justify-between gap-4 text-xs">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">
+                <div key={p.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-start justify-between gap-4 text-xs">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
                         {p.category}
                       </span>
-                      <span className="text-slate-400 text-[10px]">{p.publishDate}</span>
+                      <span className="text-slate-400">{p.publishDate}</span>
                     </div>
-                    <h4 className="font-bold text-sm text-[#0B1F3A]">
-                      {p.title['en'] || p.title[currentLang]}
-                    </h4>
-                    <p className="text-slate-600 line-clamp-2">
-                      {p.content['en'] || p.content[currentLang]}
-                    </p>
+                    <h4 className="font-bold text-sm text-[#0B1F3A]">{p.title.en}</h4>
+                    <p className="text-slate-600 line-clamp-2">{p.content.en}</p>
                   </div>
 
-                  <button
-                    onClick={() => handleDeletePost(p.id)}
-                    className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 shrink-0"
-                    title="Delete Post"
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => handleTogglePostPublished(p.id)}
+                      className={`px-3 py-1.5 rounded-xl font-bold text-xs ${
+                        p.isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {p.isPublished ? 'Published' : 'Draft'}
+                    </button>
+                    <button
+                      onClick={() => handleDeletePost(p.id)}
+                      className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 transition-colors"
+                      title="Delete post"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TEAM TAB */}
+        {activeTab === 'team' && (
+          <div className="space-y-6 animate-fadeIn">
+            <div>
+              <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
+                Advocate & Team Directory
+              </h2>
+              <p className="text-xs text-slate-500 font-light">
+                Manage advocate biographies, licenses, and sworn translator profiles.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {team.map((m) => (
+                <div key={m.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4 text-xs">
+                  <div className="flex items-center gap-4">
+                    <img
+                      src={m.photoUrl}
+                      alt={m.name}
+                      className="w-16 h-16 rounded-2xl object-cover border border-slate-200 shrink-0"
+                    />
+                    <div>
+                      <h4 className="font-bold text-base text-[#0B1F3A]">{m.name}</h4>
+                      <p className="text-amber-700 font-semibold">{m.title}</p>
+                      <p className="text-slate-500 text-[11px]">{m.position.en}</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-bold text-slate-700">
+                      Upload New Photo to Supabase:
+                    </label>
+                    <SupabaseImageUploader
+                      folder="team"
+                      onUploadSuccess={(url) => {
+                        const updated = team.map((tm) => tm.id === m.id ? { ...tm, photoUrl: url } : tm);
+                        onUpdateTeam(updated);
+                        saveTeam(updated);
+                      }}
+                      buttonLabel="Upload Team Photo"
+                    />
+                  </div>
+
+                  <p className="text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 line-clamp-3">
+                    {m.bio.en}
+                  </p>
+
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                    <span className="text-[11px] text-slate-400">
+                      Languages: {m.languages.join(', ')}
+                    </span>
+                    <button
+                      onClick={() => handleToggleTeamActive(m.id)}
+                      className={`px-3 py-1 rounded-full text-[10px] font-bold ${
+                        m.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {m.active ? 'Active Profile' : 'Hidden'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* FAQS TAB */}
+        {activeTab === 'faqs' && (
+          <div className="space-y-6 animate-fadeIn">
+            <div>
+              <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
+                Frequently Asked Questions (FAQs)
+              </h2>
+              <p className="text-xs text-slate-500 font-light">
+                Manage client questions and answers displayed across the website.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              {faqs.map((f) => (
+                <div key={f.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 uppercase">
+                      {f.category}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleToggleFaqPublished(f.id)}
+                        className={`px-3 py-1 rounded-xl text-[11px] font-bold ${
+                          f.isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {f.isPublished ? 'Published' : 'Hidden'}
+                      </button>
+                      <button
+                        onClick={() => handleDeleteFaq(f.id)}
+                        className="p-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600"
+                        title="Delete FAQ"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <h4 className="font-bold text-sm text-[#0B1F3A]">{f.question.en}</h4>
+                  <p className="text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    {f.answer.en}
+                  </p>
                 </div>
               ))}
             </div>
@@ -1241,121 +1252,114 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="space-y-6 animate-fadeIn">
             <div>
               <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
-                Contact Information & Site Settings
+                Site Settings & Direct Contacts
               </h2>
               <p className="text-xs text-slate-500 font-light">
-                Update phone, email, social links, working hours, and office notes.
+                Update phone numbers, telegram channel, email, and Bahir Dar physical address notes.
               </p>
             </div>
 
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+            <form onSubmit={handleSaveSettings} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5 text-xs font-semibold">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Phone Number
-                  </label>
+                  <label className="block text-slate-600 mb-1">Direct Phone / Hotline</label>
                   <input
                     type="text"
                     value={settings.phone}
-                    onChange={(e) => {
-                      const updated = { ...settings, phone: e.target.value };
-                      onUpdateSettings(updated);
-                      saveSiteSettings(updated);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold"
+                    onChange={(e) => onUpdateSettings({ ...settings, phone: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Email Address
-                  </label>
+                  <label className="block text-slate-600 mb-1">Official Email</label>
                   <input
                     type="email"
                     value={settings.email}
-                    onChange={(e) => {
-                      const updated = { ...settings, email: e.target.value };
-                      onUpdateSettings(updated);
-                      saveSiteSettings(updated);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                    onChange={(e) => onUpdateSettings({ ...settings, email: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Telegram Direct Contact
-                  </label>
+                  <label className="block text-slate-600 mb-1">Telegram Personal Link</label>
                   <input
                     type="text"
                     value={settings.telegramUser}
-                    onChange={(e) => {
-                      const updated = { ...settings, telegramUser: e.target.value };
-                      onUpdateSettings(updated);
-                      saveSiteSettings(updated);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                    onChange={(e) => onUpdateSettings({ ...settings, telegramUser: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Telegram Page Link
-                  </label>
+                  <label className="block text-slate-600 mb-1">Telegram Channel / Group</label>
                   <input
                     type="text"
                     value={settings.telegramPage}
-                    onChange={(e) => {
-                      const updated = { ...settings, telegramPage: e.target.value };
-                      onUpdateSettings(updated);
-                      saveSiteSettings(updated);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Facebook Page Link
-                  </label>
-                  <input
-                    type="text"
-                    value={settings.facebook}
-                    onChange={(e) => {
-                      const updated = { ...settings, facebook: e.target.value };
-                      onUpdateSettings(updated);
-                      saveSiteSettings(updated);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                    onChange={(e) => onUpdateSettings({ ...settings, telegramPage: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    WhatsApp Link
-                  </label>
+                  <label className="block text-slate-600 mb-1">WhatsApp URL</label>
                   <input
                     type="text"
                     value={settings.whatsapp}
-                    onChange={(e) => {
-                      const updated = { ...settings, whatsapp: e.target.value };
-                      onUpdateSettings(updated);
-                      saveSiteSettings(updated);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                    onChange={(e) => onUpdateSettings({ ...settings, whatsapp: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 mb-1">Facebook Page</label>
+                  <input
+                    type="text"
+                    value={settings.facebook}
+                    onChange={(e) => onUpdateSettings({ ...settings, facebook: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300"
                   />
                 </div>
               </div>
 
-              <div className="p-3 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2">
-                <CheckCircle size={16} />
-                <span>Settings automatically update across the entire public website.</span>
+              <div>
+                <label className="block text-slate-600 mb-1">Office Address Description (English)</label>
+                <input
+                  type="text"
+                  value={settings.officeNote.en}
+                  onChange={(e) => onUpdateSettings({
+                    ...settings,
+                    officeNote: { ...settings.officeNote, en: e.target.value }
+                  })}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300"
+                />
               </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-[#0B1F3A] hover:bg-[#16335a] text-amber-300 font-bold transition-colors shadow-md"
+                >
+                  Save Settings
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* SUPABASE STORAGE TAB */}
+        {activeTab === 'storage' && (
+          <div className="space-y-6 animate-fadeIn">
+            <div>
+              <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
+                Supabase Storage Bucket Browser
+              </h2>
+              <p className="text-xs text-slate-500 font-light">
+                Directly upload, browse, copy URLs, and delete image files stored in Supabase Storage.
+              </p>
             </div>
+
+            <SupabaseStorageGallery />
           </div>
         )}
       </main>
@@ -1366,7 +1370,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="bg-white rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="font-serif font-bold text-lg text-[#0B1F3A]">
-                Appointment Detail
+                Booking Appointment Detail
               </h3>
               <button onClick={() => setSelectedBooking(null)} className="p-1 rounded bg-slate-100 hover:bg-slate-200">
                 <X size={18} />
@@ -1375,16 +1379,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <div className="space-y-2 text-xs text-slate-700">
               <p><strong>Database Record ID:</strong> <code className="font-mono text-[10px] bg-slate-100 px-1 py-0.5 rounded">{selectedBooking.id}</code></p>
-              <p><strong>Client Name:</strong> {selectedBooking.clientName}</p>
+              <p><strong>Client Name:</strong> {selectedBooking.fullName}</p>
               <p><strong>Phone:</strong> {selectedBooking.phone}</p>
               <p><strong>Email:</strong> {selectedBooking.email}</p>
-              <p><strong>Service Requested:</strong> {selectedBooking.service}</p>
-              <p><strong>Preferred Date & Time:</strong> {selectedBooking.preferredDate} @ {selectedBooking.preferredTime}</p>
-              <p><strong>Consultation Format:</strong> {selectedBooking.consultationType}</p>
+              <p><strong>Service Requested:</strong> {selectedBooking.serviceRequired}</p>
+              <p><strong>Preferred Date:</strong> {selectedBooking.preferredDate}</p>
+              <p><strong>Preferred Time:</strong> {selectedBooking.preferredTime}</p>
+              <p><strong>Consultation Type:</strong> {selectedBooking.consultationType}</p>
               <p><strong>Status:</strong> <span className="font-bold">{selectedBooking.status}</span></p>
-              <p><strong>Description / Notes:</strong> {selectedBooking.description || 'None'}</p>
+              <p><strong>Client Description / Note:</strong> {selectedBooking.briefDescription || 'None'}</p>
               {selectedBooking.createdAt && (
-                <p><strong>Created Date:</strong> {new Date(selectedBooking.createdAt).toLocaleString()}</p>
+                <p><strong>Submission Date:</strong> {new Date(selectedBooking.createdAt).toLocaleString()}</p>
               )}
             </div>
 
@@ -1440,21 +1445,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <div className="space-y-1.5">
               <h3 className="text-xl font-serif font-bold text-[#0B1F3A]">
-                Delete Booking
+                Delete Booking Record
               </h3>
               <p className="text-sm font-semibold text-slate-700">
                 Are you sure you want to delete this booking?
               </p>
               <p className="text-xs text-slate-500">
-                This action will permanently remove the record from Supabase database.
+                This action will permanently remove the appointment record from Supabase database.
               </p>
             </div>
 
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-1 text-slate-700 font-medium">
-              <p><strong>Client:</strong> {bookingToDelete.clientName}</p>
+              <p><strong>Client:</strong> {bookingToDelete.fullName}</p>
               <p><strong>Email:</strong> {bookingToDelete.email}</p>
-              <p><strong>Service:</strong> {bookingToDelete.service}</p>
+              <p><strong>Phone:</strong> {bookingToDelete.phone}</p>
               <p><strong>Date & Time:</strong> {bookingToDelete.preferredDate} at {bookingToDelete.preferredTime}</p>
+              <p><strong>Service:</strong> {bookingToDelete.serviceRequired}</p>
             </div>
 
             {bookingDeleteErrorMsg && (
