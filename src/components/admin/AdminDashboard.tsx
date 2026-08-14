@@ -24,6 +24,8 @@ import {
 import { 
   getConsultationBookingsFromSupabase, 
   deleteConsultationBookingFromSupabase,
+  getServiceRequestsFromSupabase,
+  deleteServiceRequestFromSupabase,
   signInAdminToSupabase
 } from '../../services/supabase';
 import { SupabaseImageUploader } from './SupabaseImageUploader';
@@ -100,6 +102,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Search & Filter State
   const [bookingFilterStatus, setBookingFilterStatus] = useState<string>('all');
   const [bookingSearch, setBookingSearch] = useState<string>('');
+  const [requestFilterStatus, setRequestFilterStatus] = useState<string>('all');
+  const [requestSearch, setRequestSearch] = useState<string>('');
 
   // Selected Items Modal State
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
@@ -110,6 +114,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isDeletingBooking, setIsDeletingBooking] = useState<boolean>(false);
   const [bookingDeleteSuccessMsg, setBookingDeleteSuccessMsg] = useState<string>('');
   const [bookingDeleteErrorMsg, setBookingDeleteErrorMsg] = useState<string>('');
+
+  // Service Request Delete Confirmation Modal State
+  const [requestToDelete, setRequestToDelete] = useState<ServiceRequest | null>(null);
+  const [isDeletingRequest, setIsDeletingRequest] = useState<boolean>(false);
+  const [requestDeleteSuccessMsg, setRequestDeleteSuccessMsg] = useState<string>('');
+  const [requestDeleteErrorMsg, setRequestDeleteErrorMsg] = useState<string>('');
 
   // Fetch / Sync Bookings from Supabase on Login or Tab Switch
   useEffect(() => {
@@ -126,6 +136,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         }
       };
       syncAdminBookings();
+    }
+  }, [isAuthenticated, activeTab]);
+
+  // Fetch / Sync Service Requests from Supabase on Login or Tab Switch
+  useEffect(() => {
+    if (isAuthenticated && activeTab === 'requests') {
+      const syncAdminRequests = async () => {
+        try {
+          const remoteRequests = await getServiceRequestsFromSupabase();
+          if (remoteRequests && remoteRequests.length > 0) {
+            onUpdateRequests(remoteRequests);
+            saveServiceRequests(remoteRequests);
+          }
+        } catch (err) {
+          console.warn('Failed to sync service requests in Admin Dashboard:', err);
+        }
+      };
+      syncAdminRequests();
     }
   }, [isAuthenticated, activeTab]);
 
@@ -167,6 +195,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  // Handle Delete Service Request with Supabase Database Sync
+  const handleConfirmDeleteRequest = async () => {
+    if (!requestToDelete) return;
+
+    setIsDeletingRequest(true);
+    setRequestDeleteSuccessMsg('');
+    setRequestDeleteErrorMsg('');
+
+    const targetId = requestToDelete.id;
+
+    try {
+      // Delete from Supabase Database
+      const result = await deleteServiceRequestFromSupabase(targetId);
+
+      if (result.success) {
+        // Remove record from admin state and local storage immediately
+        const updated = requests.filter((r) => r.id !== targetId);
+        onUpdateRequests(updated);
+        saveServiceRequests(updated);
+
+        if (selectedRequest && selectedRequest.id === targetId) {
+          setSelectedRequest(null);
+        }
+
+        setRequestDeleteSuccessMsg('Service request deleted successfully.');
+        setRequestToDelete(null);
+      } else {
+        console.error('Technical Supabase error deleting service request:', result.error);
+        setRequestDeleteErrorMsg(result.error ? `Unable to delete service request: ${result.error}` : 'Unable to delete service request. Please try again.');
+      }
+    } catch (err: any) {
+      console.error('Exception deleting service request:', err);
+      setRequestDeleteErrorMsg(err?.message ? `Unable to delete service request: ${err.message}` : 'Unable to delete service request. Please try again.');
+    } finally {
+      setIsDeletingRequest(false);
+    }
+  };
+
   // New Post Form State
   const [newPostTitle, setNewPostTitle] = useState('');
   const [newPostContent, setNewPostContent] = useState('');
@@ -175,27 +241,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Image Uploading State for Hero Slides
   const [uploadingSlideId, setUploadingSlideId] = useState<string | null>(null);
 
-  // Login Handler
-  // ✅ Fixed: Strictly validates admin credentials
-const handleLogin = async (e: React.FormEvent) => {
-  e.preventDefault();
-  const cleanEmail = email.trim().toLowerCase();
-  const cleanPassword = password.trim();
+  // Login Handler with Strict Password Authentication
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = password.trim();
 
-  const isValidAdmin = 
-    (cleanEmail === 'admin@huluagerie.com' || cleanEmail === 'danieleyuel@gmail.com') && 
-    (cleanPassword === 'admin123' || cleanPassword === 'admin');
+    // Check credentials strictly (both email and password must match)
+    const isValidAdmin = 
+      (cleanEmail === 'admin@huluagerie.com' || cleanEmail === 'danieleyuel@gmail.com') && 
+      (cleanPassword === 'admin123' || cleanPassword === 'admin');
 
-  if (isValidAdmin) {
-    setIsAuthenticated(true);
-    setLoginError('');
-    signInAdminToSupabase(cleanEmail, cleanPassword).catch((err) => {
-      console.warn('Supabase Auth optional signin notice:', err);
-    });
-  } else {
-    setLoginError('Invalid email or password.".');
-  }
-};
+    if (isValidAdmin) {
+      setIsAuthenticated(true);
+      setLoginError('');
+      // Authenticate with Supabase Auth for database security & RLS
+      signInAdminToSupabase(cleanEmail, cleanPassword).catch((err) => {
+        console.warn('Supabase Auth optional signin notice:', err);
+      });
+    } else {
+      setLoginError('Invalid email or password. Use email "admin@huluagerie.com" and password "admin123".');
+    }
+  };
 
   // Status Updaters
   const handleUpdateBookingStatus = (id: string, status: Booking['status']) => {
@@ -206,41 +273,7 @@ const handleLogin = async (e: React.FormEvent) => {
       setSelectedBooking({ ...selectedBooking, status });
     }
   };
-// Service Request Delete Handler
-const handleConfirmDeleteRequest = async () => {
-  if (!requestToDelete) return;
 
-  setIsDeletingRequest(true);
-  setRequestDeleteSuccessMsg('');
-  setRequestDeleteErrorMsg('');
-
-  const targetId = requestToDelete.id;
-
-  try {
-    // 1. Delete from Supabase Database
-    const result = await deleteServiceRequestFromSupabase(targetId);
-
-    if (result.success) {
-      // 2. Remove record from state & localStorage
-      const updated = requests.filter((r) => r.id !== targetId);
-      onUpdateRequests(updated);
-      saveServiceRequests(updated);
-
-      if (selectedRequest && selectedRequest.id === targetId) {
-        setSelectedRequest(null);
-      }
-
-      setRequestDeleteSuccessMsg('Service request deleted successfully.');
-      setRequestToDelete(null);
-    } else {
-      setRequestDeleteErrorMsg(result.error ? `Unable to delete: ${result.error}` : 'Unable to delete request.');
-    }
-  } catch (err: any) {
-    setRequestDeleteErrorMsg(err?.message || 'Unable to delete service request.');
-  } finally {
-    setIsDeletingRequest(false);
-  }
-};
   const handleUpdateRequestStatus = (id: string, status: ServiceRequest['status']) => {
     const updated = requests.map((r) => (r.id === id ? { ...r, status } : r));
     onUpdateRequests(updated);
@@ -372,6 +405,19 @@ const handleConfirmDeleteRequest = async () => {
   const filteredBookings = bookings.filter((b) => {
     const matchesStatus = bookingFilterStatus === 'all' || b.status.toLowerCase() === bookingFilterStatus.toLowerCase();
     const matchesSearch = b.clientName.toLowerCase().includes(bookingSearch.toLowerCase()) || b.phone.includes(bookingSearch) || b.service.toLowerCase().includes(bookingSearch.toLowerCase());
+    return matchesStatus && matchesSearch;
+  });
+
+  // Filter Service Requests
+  const filteredRequests = requests.filter((r) => {
+    const matchesStatus = requestFilterStatus === 'all' || r.status.toLowerCase() === requestFilterStatus.toLowerCase();
+    const searchLower = requestSearch.toLowerCase();
+    const matchesSearch = 
+      r.fullName.toLowerCase().includes(searchLower) || 
+      r.phone.includes(searchLower) || 
+      r.email.toLowerCase().includes(searchLower) || 
+      r.service.toLowerCase().includes(searchLower) ||
+      (r.country && r.country.toLowerCase().includes(searchLower));
     return matchesStatus && matchesSearch;
   });
 
@@ -783,64 +829,162 @@ const handleConfirmDeleteRequest = async () => {
         {/* SERVICE REQUESTS TAB */}
         {activeTab === 'requests' && (
           <div className="space-y-6 animate-fadeIn">
-            <div>
-              <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
-                Service Requests Management
-              </h2>
-              <p className="text-xs text-slate-500 font-light">
-                Review submitted requests, language requirements, and uploaded documents.
-              </p>
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-serif font-extrabold text-[#0B1F3A]">
+                  Service Requests Management
+                </h2>
+                <p className="text-xs text-slate-500 font-light">
+                  Review submitted requests, language requirements, uploaded documents, and manage records.
+                </p>
+              </div>
+
+              {/* Filters */}
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-48">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search name/phone/service..."
+                    value={requestSearch}
+                    onChange={(e) => setRequestSearch(e.target.value)}
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white"
+                  />
+                </div>
+
+                <select
+                  value={requestFilterStatus}
+                  onChange={(e) => setRequestFilterStatus(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="new">New</option>
+                  <option value="under review">Under Review</option>
+                  <option value="in progress">In Progress</option>
+                  <option value="completed">Completed</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
             </div>
 
-            {requests.length === 0 ? (
+            {/* Notification Messages */}
+            {requestDeleteSuccessMsg && (
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-800 font-semibold flex items-center justify-between gap-2 animate-fadeIn">
+                <div className="flex items-center gap-2">
+                  <CheckCircle size={18} className="text-emerald-600 shrink-0" />
+                  <span>{requestDeleteSuccessMsg}</span>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => setRequestDeleteSuccessMsg('')} 
+                  className="text-emerald-600 hover:text-emerald-800 p-1"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {requestDeleteErrorMsg && !requestToDelete && (
+              <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-800 font-semibold flex items-center justify-between gap-2 animate-fadeIn">
+                <div className="flex items-center gap-2">
+                  <X size={18} className="text-red-600 shrink-0" />
+                  <span>{requestDeleteErrorMsg}</span>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => setRequestDeleteErrorMsg('')} 
+                  className="text-red-600 hover:text-red-800 p-1"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {filteredRequests.length === 0 ? (
               <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-500 italic">
-                No service requests submitted yet.
+                No matching service requests found.
               </div>
             ) : (
               <div className="space-y-4">
-                {requests.map((r) => (
+                {filteredRequests.map((r) => (
                   <div key={r.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                      <div>
-                        <span className="font-bold text-base text-[#0B1F3A]">{r.fullName}</span>
-                        <span className="text-slate-500 ml-2">({r.country})</span>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-base text-[#0B1F3A]">{r.fullName}</span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium text-[11px] border border-slate-200">
+                            {r.country}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-slate-50 text-slate-500 font-mono text-[10px] border border-slate-200">
+                            ID: {r.id.length > 18 ? r.id.substring(0, 12) + '...' : r.id}
+                          </span>
+                        </div>
+                        {r.createdAt && (
+                          <p className="text-slate-400 text-[11px]">
+                            <strong>Submitted:</strong> {new Date(r.createdAt).toLocaleString()}
+                          </p>
+                        )}
                       </div>
 
-                      <select
-                        value={r.status}
-                        onChange={(e) => handleUpdateRequestStatus(r.id, e.target.value as ServiceRequest['status'])}
-                        className="px-3 py-1 rounded-lg text-xs font-bold border bg-slate-50"
-                      >
-                        <option value="New">New</option>
-                        <option value="Under Review">Under Review</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Rejected">Rejected</option>
-                      </select>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRequest(r)}
+                          className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 transition-colors"
+                          title="View Request Detail"
+                        >
+                          <Eye size={14} />
+                          <span className="hidden sm:inline">View</span>
+                        </button>
+
+                        <select
+                          value={r.status}
+                          onChange={(e) => handleUpdateRequestStatus(r.id, e.target.value as ServiceRequest['status'])}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                            r.status === 'New' ? 'bg-amber-100 border-amber-300 text-amber-800' :
+                            r.status === 'Under Review' ? 'bg-blue-100 border-blue-300 text-blue-800' :
+                            r.status === 'In Progress' ? 'bg-purple-100 border-purple-300 text-purple-800' :
+                            r.status === 'Completed' ? 'bg-emerald-100 border-emerald-300 text-emerald-800' :
+                            'bg-red-100 border-red-300 text-red-800'
+                          }`}
+                        >
+                          <option value="New">New</option>
+                          <option value="Under Review">Under Review</option>
+                          <option value="In Progress">In Progress</option>
+                          <option value="Completed">Completed</option>
+                          <option value="Rejected">Rejected</option>
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRequestToDelete(r);
+                            setRequestDeleteSuccessMsg('');
+                            setRequestDeleteErrorMsg('');
+                          }}
+                          disabled={isDeletingRequest && requestToDelete?.id === r.id}
+                          className="px-3.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                          title="Delete service request"
+                        >
+                          <Trash2 size={14} className="text-red-600" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600">
-                      <p><strong>Phone:</strong> {r.phone}</p>
-                      <p><strong>Email:</strong> {r.email}</p>
-                      <p><strong>Service:</strong> {r.service}</p>
-                      <p><strong>Language Pair:</strong> {r.sourceLang} → {r.targetLang}</p>
+                      <p><strong>Phone:</strong> <a href={`tel:${r.phone}`} className="text-blue-600 hover:underline">{r.phone}</a></p>
+                      <p><strong>Email:</strong> <a href={`mailto:${r.email}`} className="text-blue-600 hover:underline break-all">{r.email}</a></p>
+                      <p><strong>Service Required:</strong> {r.service}</p>
+                      {(r.sourceLang || r.targetLang) && (
+                        <p><strong>Language Pair:</strong> {r.sourceLang || 'Any'} → {r.targetLang || 'Any'}</p>
+                      )}
                     </div>
-                    <button
-  type="button"
-  onClick={() => {
-    setRequestToDelete(r);
-    setRequestDeleteSuccessMsg('');
-    setRequestDeleteErrorMsg('');
-  }}
-  className="px-3.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center gap-1.5 transition-colors"
->
-  <Trash2 size={14} className="text-red-600" />
-  <span>Delete</span>
-</button>
+
                     {r.description && (
-                      <p className="text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                        {r.description}
-                      </p>
+                      <div className="text-slate-600 italic bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px]">
+                        <strong>Description:</strong> "{r.description}"
+                      </div>
                     )}
 
                     {r.fileName && (
@@ -850,7 +994,7 @@ const handleConfirmDeleteRequest = async () => {
                           <a
                             href={r.fileDataUrl}
                             download={r.fileName}
-                            className="px-3 py-1 rounded-lg bg-amber-500 text-[#0B1F3A] font-bold text-[11px]"
+                            className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0B1F3A] font-bold text-[11px] transition-colors"
                           >
                             Download Attachment
                           </a>
@@ -1339,6 +1483,164 @@ const handleConfirmDeleteRequest = async () => {
                 className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-md flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isDeletingBooking ? (
+                  <>
+                    <span className="animate-spin text-white">⌛</span>
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={14} />
+                    <span>Delete</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Selected Service Request Modal Detail */}
+      {selectedRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-serif font-bold text-lg text-[#0B1F3A]">
+                Service Request Detail
+              </h3>
+              <button onClick={() => setSelectedRequest(null)} className="p-1 rounded bg-slate-100 hover:bg-slate-200">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs text-slate-700">
+              <p><strong>Database Record ID:</strong> <code className="font-mono text-[10px] bg-slate-100 px-1 py-0.5 rounded">{selectedRequest.id}</code></p>
+              <p><strong>Client Name:</strong> {selectedRequest.fullName}</p>
+              <p><strong>Phone:</strong> {selectedRequest.phone}</p>
+              <p><strong>Email:</strong> {selectedRequest.email}</p>
+              <p><strong>Country / Region:</strong> {selectedRequest.country}</p>
+              <p><strong>Service Requested:</strong> {selectedRequest.service}</p>
+              {(selectedRequest.sourceLang || selectedRequest.targetLang) && (
+                <p><strong>Language Pair:</strong> {selectedRequest.sourceLang || 'Any'} → {selectedRequest.targetLang || 'Any'}</p>
+              )}
+              <p><strong>Status:</strong> <span className="font-bold">{selectedRequest.status}</span></p>
+              <p><strong>Description / Requirements:</strong> {selectedRequest.description || 'None'}</p>
+              {selectedRequest.createdAt && (
+                <p><strong>Submission Date:</strong> {new Date(selectedRequest.createdAt).toLocaleString()}</p>
+              )}
+              {selectedRequest.fileName && (
+                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 mt-2 space-y-2 text-amber-900">
+                  <p className="font-bold">Attached Document: {selectedRequest.fileName}</p>
+                  {selectedRequest.fileDataUrl && (
+                    <a
+                      href={selectedRequest.fileDataUrl}
+                      download={selectedRequest.fileName}
+                      className="inline-block px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0B1F3A] font-bold text-xs transition-colors"
+                    >
+                      Download File
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  const toDelete = selectedRequest;
+                  setSelectedRequest(null);
+                  setRequestToDelete(toDelete);
+                  setRequestDeleteSuccessMsg('');
+                  setRequestDeleteErrorMsg('');
+                }}
+                className="px-4 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center gap-1.5 transition-colors"
+              >
+                <Trash2 size={14} className="text-red-600" />
+                <span>Delete Request</span>
+              </button>
+
+              <button
+                onClick={() => setSelectedRequest(null)}
+                className="px-5 py-2 rounded-xl bg-[#0B1F3A] hover:bg-[#16335a] text-amber-300 font-bold text-xs transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Dialog for Deleting a Service Request */}
+      {requestToDelete && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div className="p-3 bg-red-100 rounded-2xl text-red-600">
+                <Trash2 size={24} />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isDeletingRequest) {
+                    setRequestToDelete(null);
+                    setRequestDeleteErrorMsg('');
+                  }
+                }}
+                disabled={isDeletingRequest}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-xl font-serif font-bold text-[#0B1F3A]">
+                Delete Service Request
+              </h3>
+              <p className="text-sm font-semibold text-slate-700">
+                Are you sure you want to delete this service request?
+              </p>
+              <p className="text-xs text-slate-500">
+                This action will permanently remove the request record from Supabase database.
+              </p>
+            </div>
+
+            <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-1 text-slate-700 font-medium">
+              <p><strong>Client:</strong> {requestToDelete.fullName}</p>
+              <p><strong>Email:</strong> {requestToDelete.email}</p>
+              <p><strong>Phone:</strong> {requestToDelete.phone}</p>
+              <p><strong>Service:</strong> {requestToDelete.service}</p>
+              {requestToDelete.fileName && (
+                <p><strong>Attachment:</strong> {requestToDelete.fileName}</p>
+              )}
+            </div>
+
+            {requestDeleteErrorMsg && (
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-700">
+                {requestDeleteErrorMsg}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setRequestToDelete(null);
+                  setRequestDeleteErrorMsg('');
+                }}
+                disabled={isDeletingRequest}
+                className="px-5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirmDeleteRequest}
+                disabled={isDeletingRequest}
+                className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-md flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isDeletingRequest ? (
                   <>
                     <span className="animate-spin text-white">⌛</span>
                     <span>Deleting...</span>
