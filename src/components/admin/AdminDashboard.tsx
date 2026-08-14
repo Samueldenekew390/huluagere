@@ -193,7 +193,7 @@ const handleLogin = async (e: React.FormEvent) => {
       console.warn('Supabase Auth optional signin notice:', err);
     });
   } else {
-    setLoginError('Invalid email or password. Use email "admin@huluagerie.com" and password "admin123".');
+    setLoginError('Invalid email or password.".');
   }
 };
 
