@@ -615,3 +615,38 @@ export const saveServiceRequestToSupabase = async (
 
   return Promise.race([dbPromise, timeoutPromise]);
 };
+/**
+ * Deletes a service request from Supabase database ('service_requests' table) by unique record ID.
+ */
+export const deleteServiceRequestFromSupabase = async (
+  id: string,
+): Promise<{ success: boolean; error?: string }> => {
+  const client = getSupabaseClient();
+
+  if (!client || !isSupabaseConfigured()) {
+    return { success: true };
+  }
+
+  // If local ID format, skip remote DB delete
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  if (!isUuid) return { success: true };
+
+  try {
+    const { error } = await client
+      .from('service_requests')
+      .delete()
+      .eq('id', id)
+      .select();
+
+    if (error) {
+      console.error('Supabase Error deleting from service_requests table:', error);
+      return { success: false, error: error.message };
+    }
+    return { success: true };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Network exception occurred during deletion',
+    };
+  }
+};
