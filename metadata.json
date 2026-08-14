@@ -1,0 +1,6 @@
+{
+  "name": "Huluagerie Law & Translation Center",
+  "description": "Professional legal consultation, advocacy, business legal support, emigration documentation assistance, and multilingual translation center based in Bahir Dar, Amhara Region, Ethiopia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
